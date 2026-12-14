@@ -1292,36 +1292,40 @@ main.game-wide{max-width:980px;gap:11px}
             confettiAnimId = requestAnimationFrame(frame);
         }
 
+        const FIREBASE_DB_URL = "https://turbo-stop-party-default-rtdb.europe-west1.firebasedatabase.app";
+
         const mp = {
-            sdkLoaded: false,
-            sdkLoading: false,
-            peer: null,
             role: null,
             roomCode: '',
             myPeerId: '',
-            connections: new Map(),
-            hostConn: null,
             lobbyPlayers: [],
+            eventSource: null,
+            pollTimer: null,
             keepAliveTimer: null,
-            wakeLock: null
+            wakeLock: null,
+            lastActionId: '',
+            lastStateSig: ''
         };
 
-        const PEER_ROOM_PREFIX = 'turbostop-room-';
+        function generateClientId() {
+            return 'p-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+        }
 
-        const PEER_CONFIG = {
-            debug: 0,
-            pingInterval: 5000,
-            config: {
-                iceServers: [
-                    { urls: 'stun:stun.l.google.com:19302' },
-                    { urls: 'stun:stun1.l.google.com:19302' },
-                    { urls: 'stun:stun2.l.google.com:19302' },
-                    { urls: 'stun:stun3.l.google.com:19302' },
-                    { urls: 'stun:stun.cloudflare.com:3478' }
-                ],
-                iceCandidatePoolSize: 4
+        async function fbRequest(path, method, body) {
+            const url = FIREBASE_DB_URL + '/rooms/' + path + '.json';
+            const opts = {
+                method: method || 'GET',
+                headers: { 'Content-Type': 'application/json' }
+            };
+            if (body !== undefined) {
+                opts.body = JSON.stringify(body);
             }
-        };
+            const res = await fetch(url, opts);
+            if (!res.ok) {
+                throw new Error('HTTP ' + res.status);
+            }
+            return res.json();
+        }
 
         async function requestScreenWakeLock() {
             try {
@@ -1344,22 +1348,63 @@ main.game-wide{max-width:980px;gap:11px}
         function startHostKeepAlive() {
             stopHostKeepAlive();
             mp.keepAliveTimer = setInterval(function () {
-                if (!mp.peer || mp.role !== 'host') return;
-                if (mp.peer.disconnected && !mp.peer.destroyed) {
-                    try { mp.peer.reconnect(); } catch (e) {}
-                }
-                mp.connections.forEach(function (c) {
-                    if (c.open) {
-                        try { c.send({ type: 'PING', ts: Date.now() }); } catch (e) {}
-                    }
-                });
-            }, 8000);
+                if (mp.role !== 'host' || !mp.roomCode) return;
+                fbRequest(mp.roomCode + '/updatedAt', 'PUT', Date.now()).catch(function () {});
+            }, 15000);
         }
 
         function stopHostKeepAlive() {
             if (mp.keepAliveTimer) {
                 clearInterval(mp.keepAliveTimer);
                 mp.keepAliveTimer = null;
+            }
+        }
+
+        function stopRoomListener() {
+            if (mp.eventSource) {
+                try { mp.eventSource.close(); } catch (e) {}
+                mp.eventSource = null;
+            }
+            if (mp.pollTimer) {
+                clearInterval(mp.pollTimer);
+                mp.pollTimer = null;
+            }
+        }
+
+        function listenToRoom(code, onData) {
+            stopRoomListener();
+            const streamUrl = FIREBASE_DB_URL + '/rooms/' + code + '.json';
+
+            // Polling di sicurezza ogni 2.2s (garantisce funzionamento anche su browser/TV che limitano SSE)
+            mp.pollTimer = setInterval(function () {
+                if (!mp.role || mp.roomCode !== code) return;
+                fbRequest(code, 'GET').then(function (data) {
+                    onData(data);
+                }).catch(function () {});
+            }, 2200);
+
+            // Real-time stream nativo via Server-Sent Events (latenza ~100ms)
+            if (typeof window.EventSource !== 'undefined') {
+                try {
+                    const es = new window.EventSource(streamUrl);
+                    mp.eventSource = es;
+
+                    function handleStreamEvent(ev) {
+                        try {
+                            const parsed = JSON.parse(ev.data);
+                            if (parsed && parsed.path === '/') {
+                                onData(parsed.data);
+                            } else {
+                                fbRequest(code, 'GET').then(function (full) {
+                                    onData(full);
+                                }).catch(function () {});
+                            }
+                        } catch (err) {}
+                    }
+
+                    es.addEventListener('put', handleStreamEvent);
+                    es.addEventListener('patch', handleStreamEvent);
+                } catch (e) {}
             }
         }
 
@@ -1373,44 +1418,6 @@ main.game-wide{max-width:980px;gap:11px}
                 }
             } catch (e) {}
             return null;
-        }
-
-        function loadPeerJsLibrary() {
-            return new Promise(function (resolve, reject) {
-                if (typeof window.Peer !== 'undefined') {
-                    mp.sdkLoaded = true;
-                    resolve();
-                    return;
-                }
-                if (mp.sdkLoading) {
-                    const check = setInterval(function () {
-                        if (typeof window.Peer !== 'undefined') {
-                            clearInterval(check);
-                            resolve();
-                        }
-                    }, 150);
-                    setTimeout(function () {
-                        clearInterval(check);
-                        reject(new Error('Timeout caricamento rete'));
-                    }, 7000);
-                    return;
-                }
-
-                mp.sdkLoading = true;
-                const script = document.createElement('script');
-                script.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-                script.async = true;
-                script.onload = function () {
-                    mp.sdkLoading = false;
-                    mp.sdkLoaded = true;
-                    resolve();
-                };
-                script.onerror = function () {
-                    mp.sdkLoading = false;
-                    reject(new Error('Modulo rete non raggiungibile in questo ambiente'));
-                };
-                document.head.appendChild(script);
-            });
         }
 
         /* ---------------------------------------------------------------------
@@ -1450,16 +1457,8 @@ main.game-wide{max-width:980px;gap:11px}
                 tabLocal.className = 'mode-tab';
                 panelMulti.classList.remove('hidden');
                 panelLocal.classList.add('hidden');
+                if (!mp.role) setMpStatus(null);
                 updateMultiplayerLobbyUI();
-
-                setMpStatus('⏳ Preparazione modulo multiplayer...');
-                loadPeerJsLibrary()
-                    .then(function () {
-                        if (!mp.role) setMpStatus(null);
-                    })
-                    .catch(function () {
-                        setMpStatus('⚠️ Connessione esterna limitata in questa anteprima. La modalità "Un Dispositivo" funziona sempre offline!', true);
-                    });
             }
         }
 
@@ -1552,7 +1551,7 @@ main.game-wide{max-width:980px;gap:11px}
         }
 
         /* ---------------------------------------------------------------------
-           5. MULTIPLAYER WEBRTC (HOST & CLIENT) + QR CODE
+           5. MULTIPLAYER CLOUD REAL-TIME (FIREBASE REALTIME DATABASE) + QR CODE
            --------------------------------------------------------------------- */
         function setMpStatus(msg, isError) {
             const el = document.getElementById('mp-status-banner');
@@ -1583,73 +1582,55 @@ main.game-wide{max-width:980px;gap:11px}
 
             const btnCreate = document.getElementById('btn-create-room');
             btnCreate.disabled = true;
-            setMpStatus('⏳ Connessione al server di signaling...');
-
-            try {
-                await loadPeerJsLibrary();
-            } catch (err) {
-                btnCreate.disabled = false;
-                setMpStatus('❌ Impossibile caricare la rete multiplayer in questa finestra. Usa "Un Dispositivo" o apri il file nel browser.', true);
-                return;
-            }
+            setMpStatus('⏳ Creazione stanza sul cloud...');
 
             leaveMultiplayer(true);
             const code = generateRoomCode();
-            const fullId = PEER_ROOM_PREFIX + code;
+            const hostId = generateClientId();
 
-            const peer = new window.Peer(fullId, PEER_CONFIG);
-            mp.peer = peer;
+            const initialRoom = {
+                status: 'LOBBY',
+                hostId: hostId,
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+                settings: {
+                    selectedDeck: state.selectedDeck,
+                    enableImprevisti: state.enableImprevisti,
+                    loseThreshold: state.loseThreshold
+                },
+                lobby: {
+                    [hostId]: {
+                        peerId: hostId,
+                        name: myName,
+                        avatarIdx: 0,
+                        isHost: true,
+                        joinedAt: Date.now()
+                    }
+                }
+            };
 
-            peer.on('open', function (id) {
+            try {
+                await fbRequest(code, 'PUT', initialRoom);
                 btnCreate.disabled = false;
                 mp.role = 'host';
                 mp.roomCode = code;
-                mp.myPeerId = id;
-                if (mp.lobbyPlayers.length === 0) {
-                    mp.lobbyPlayers = [{
-                        peerId: id,
-                        name: myName,
-                        avatarIdx: 0,
-                        isHost: true
-                    }];
-                }
+                mp.myPeerId = hostId;
+                mp.lobbyPlayers = [initialRoom.lobby[hostId]];
+
                 setMpStatus(null);
                 playSound('next');
                 startHostKeepAlive();
                 requestScreenWakeLock();
                 updateMultiplayerLobbyUI();
-            });
 
-            peer.on('disconnected', function () {
-                if (mp.role === 'host' && peer && !peer.destroyed) {
-                    setTimeout(function () {
-                        try { peer.reconnect(); } catch (e) {}
-                    }, 1000);
-                }
-            });
-
-            peer.on('connection', function (conn) {
-                conn.on('open', function () {
-                    conn.on('data', function (msg) {
-                        onHostData(conn, msg);
-                    });
+                listenToRoom(code, function (roomData) {
+                    if (mp.role !== 'host' || !roomData) return;
+                    onHostRoomSync(roomData);
                 });
-                conn.on('close', function () {
-                    onClientLeave(conn.peer);
-                });
-                conn.on('error', function () {
-                    onClientLeave(conn.peer);
-                });
-            });
-
-            peer.on('error', function (err) {
+            } catch (err) {
                 btnCreate.disabled = false;
-                if (err.type === 'unavailable-id') {
-                    createRoom();
-                } else {
-                    setMpStatus('❌ Errore di rete (' + err.type + '). Riprova.', true);
-                }
-            });
+                setMpStatus('❌ Errore connessione Firebase (' + err.message + '). Controlla le regole del database.', true);
+            }
         }
 
         async function joinRoom() {
@@ -1668,100 +1649,98 @@ main.game-wide{max-width:980px;gap:11px}
             btnJoin.disabled = true;
             setMpStatus('⏳ Ricerca stanza ' + code + '...');
 
+            leaveMultiplayer(true);
+
             try {
-                await loadPeerJsLibrary();
+                const roomData = await fbRequest(code, 'GET');
+                if (!roomData || !roomData.hostId) {
+                    btnJoin.disabled = false;
+                    setMpStatus('❌ Nessuna stanza trovata con codice "' + code + '".', true);
+                    return;
+                }
+
+                const lobbyObj = roomData.lobby || {};
+                const existingList = Object.values(lobbyObj);
+                if (existingList.length >= 8) {
+                    btnJoin.disabled = false;
+                    setMpStatus('❌ Stanza piena (massimo 8 giocatori).', true);
+                    return;
+                }
+
+                const used = new Set(existingList.map(function (p) { return p.avatarIdx; }));
+                let freeAvatar = 0;
+                for (let i = 0; i < PLAYER_AVATARS.length; i++) {
+                    if (!used.has(i)) {
+                        freeAvatar = i;
+                        break;
+                    }
+                }
+
+                const myId = generateClientId();
+                const playerEntry = {
+                    peerId: myId,
+                    name: myName.slice(0, 15),
+                    avatarIdx: freeAvatar,
+                    isHost: false,
+                    joinedAt: Date.now()
+                };
+
+                await fbRequest(code + '/lobby/' + myId, 'PUT', playerEntry);
+
+                btnJoin.disabled = false;
+                mp.role = 'client';
+                mp.roomCode = code;
+                mp.myPeerId = myId;
+                setMpStatus(null);
+                playSound('next');
+
+                const updatedRoom = Object.assign({}, roomData);
+                updatedRoom.lobby = Object.assign({}, lobbyObj, { [myId]: playerEntry });
+                onClientRoomSync(updatedRoom);
+
+                listenToRoom(code, function (latestData) {
+                    if (mp.role !== 'client') return;
+                    onClientRoomSync(latestData);
+                });
             } catch (err) {
                 btnJoin.disabled = false;
-                setMpStatus('❌ Rete multiplayer non raggiungibile in questa finestra.', true);
-                return;
+                setMpStatus('❌ Errore di connessione alla stanza "' + code + '".', true);
             }
-
-            leaveMultiplayer(true);
-            const peer = new window.Peer(undefined, PEER_CONFIG);
-            mp.peer = peer;
-
-            peer.on('open', function (myId) {
-                mp.myPeerId = myId;
-                const conn = peer.connect(PEER_ROOM_PREFIX + code, { reliable: true, serialization: 'json' });
-                mp.hostConn = conn;
-
-                const timeout = setTimeout(function () {
-                    if (mp.role !== 'client') {
-                        btnJoin.disabled = false;
-                        setMpStatus('❌ Stanza "' + code + '" non trovata o bloccata dalla rete. Verifica che l\'Host sia nella lobby con schermo attivo.', true);
-                        leaveMultiplayer(true);
-                    }
-                }, 12000);
-
-                conn.on('open', function () {
-                    clearTimeout(timeout);
-                    btnJoin.disabled = false;
-                    mp.role = 'client';
-                    mp.roomCode = code;
-                    setMpStatus(null);
-                    playSound('next');
-
-                    conn.send({ type: 'JOIN', name: myName });
-                    updateMultiplayerLobbyUI();
-                });
-
-                conn.on('data', function (msg) {
-                    onClientData(msg);
-                });
-
-                conn.on('close', function () {
-                    showToast("⚠️ L'Host ha chiuso la stanza.");
-                    leaveMultiplayer(false);
-                    returnToSetup();
-                });
-
-                conn.on('error', function () {
-                    clearTimeout(timeout);
-                    btnJoin.disabled = false;
-                    setMpStatus('❌ Connessione alla stanza "' + code + '" fallita.', true);
-                });
-            });
-
-            peer.on('error', function (err) {
-                btnJoin.disabled = false;
-                setMpStatus(err.type === 'peer-unavailable'
-                    ? '❌ Nessuna stanza trovata con codice "' + code + '".'
-                    : '❌ Errore di rete (' + err.type + ').', true);
-            });
         }
 
-        function onClientLeave(peerId) {
-            if (mp.role !== 'host') return;
-            mp.connections.delete(peerId);
-            const idx = mp.lobbyPlayers.findIndex(function (p) { return p.peerId === peerId; });
-            if (idx !== -1) {
-                const leftName = mp.lobbyPlayers[idx].name;
-                mp.lobbyPlayers.splice(idx, 1);
-                showToast('👋 ' + leftName + ' è uscito dalla stanza.');
-                updateMultiplayerLobbyUI();
-                broadcastLobbyState();
-            }
+        function sendClientAction(actionObj) {
+            if (mp.role !== 'client' || !mp.roomCode) return;
+            const actionPayload = Object.assign({
+                id: generateClientId(),
+                fromPeerId: mp.myPeerId,
+                ts: Date.now()
+            }, actionObj);
+            fbRequest(mp.roomCode + '/action', 'PUT', actionPayload).catch(function () {});
         }
 
         function leaveMultiplayer(silent) {
+            const prevRole = mp.role;
+            const prevCode = mp.roomCode;
+            const prevId = mp.myPeerId;
+
+            stopRoomListener();
             stopHostKeepAlive();
             releaseScreenWakeLock();
-            if (mp.hostConn) {
-                try { mp.hostConn.close(); } catch (e) {}
-                mp.hostConn = null;
-            }
-            mp.connections.forEach(function (c) {
-                try { c.close(); } catch (e) {}
-            });
-            mp.connections.clear();
-            if (mp.peer) {
-                try { mp.peer.destroy(); } catch (e) {}
-                mp.peer = null;
-            }
+
             mp.role = null;
             mp.roomCode = '';
             mp.myPeerId = '';
             mp.lobbyPlayers = [];
+            mp.lastActionId = '';
+            mp.lastStateSig = '';
+
+            if (prevCode) {
+                if (prevRole === 'host') {
+                    fbRequest(prevCode, 'DELETE').catch(function () {});
+                } else if (prevRole === 'client' && prevId) {
+                    fbRequest(prevCode + '/lobby/' + prevId, 'DELETE').catch(function () {});
+                }
+            }
 
             if (!silent) {
                 playSound('undo');
@@ -1824,7 +1803,6 @@ main.game-wide{max-width:980px;gap:11px}
                 qrUrlText.classList.remove('hidden');
                 if (btnCopyLink) btnCopyLink.classList.remove('hidden');
             } else {
-                // File locale (file:///): codifica comunque le 4 lettere del codice stanza
                 qrSvgBox.innerHTML = QRGen.toSvg(code);
                 qrDesc.textContent = 'Codice stanza: ' + code + ' (ospita il file su web o GitHub Pages per attivare il link diretto nel QR).';
                 qrUrlText.classList.add('hidden');
@@ -1902,126 +1880,154 @@ main.game-wide{max-width:980px;gap:11px}
             }
         }
 
-        function onHostData(conn, msg) {
-            if (!msg || !msg.type) return;
-            if (msg.type === 'JOIN') {
-                if (mp.lobbyPlayers.length >= 8) {
-                    conn.send({ type: 'ERROR', message: 'Stanza piena (massimo 8 giocatori).' });
-                    setTimeout(function () { conn.close(); }, 250);
-                    return;
+        function onHostRoomSync(roomData) {
+            if (mp.role !== 'host' || !roomData) return;
+
+            // 1. Aggiorna elenco giocatori nella lobby
+            const lobbyObj = roomData.lobby || {};
+            const incomingList = Object.values(lobbyObj).sort(function (a, b) {
+                return (a.joinedAt || 0) - (b.joinedAt || 0);
+            });
+
+            const prevIds = new Set(mp.lobbyPlayers.map(function (p) { return p.peerId; }));
+            const nextIds = new Set(incomingList.map(function (p) { return p.peerId; }));
+
+            incomingList.forEach(function (p) {
+                if (!prevIds.has(p.peerId) && p.peerId !== mp.myPeerId) {
+                    playSound('pop');
+                    showToast('👋 ' + p.name + ' si è unito alla stanza!');
                 }
-                mp.connections.set(conn.peer, conn);
-                const used = new Set(mp.lobbyPlayers.map(function (p) { return p.avatarIdx; }));
-                let freeAvatar = 0;
-                for (let i = 0; i < PLAYER_AVATARS.length; i++) {
-                    if (!used.has(i)) {
-                        freeAvatar = i;
-                        break;
+            });
+            mp.lobbyPlayers.forEach(function (p) {
+                if (!nextIds.has(p.peerId) && p.peerId !== mp.myPeerId) {
+                    showToast('👋 ' + p.name + ' è uscito dalla stanza.');
+                }
+            });
+
+            if (incomingList.length > 0) {
+                mp.lobbyPlayers = incomingList;
+                if (!document.getElementById('screen-setup').classList.contains('hidden')) {
+                    updateMultiplayerLobbyUI();
+                }
+            }
+
+            // 2. Elabora eventuale azione inviata da un client in partita
+            const act = roomData.action;
+            if (act && act.id && act.id !== mp.lastActionId) {
+                mp.lastActionId = act.id;
+                fbRequest(mp.roomCode + '/action', 'DELETE').catch(function () {});
+
+                if (act.type === 'DISCARD') {
+                    const pIdx = state.players.findIndex(function (p) { return p.peerId === act.fromPeerId; });
+                    if (pIdx !== -1 && typeof act.tileIdx === 'number') {
+                        discardTile(pIdx, act.tileIdx);
                     }
-                }
-                const cleanName = (msg.name || 'Giocatore').trim().slice(0, 15);
-                mp.lobbyPlayers.push({
-                    peerId: conn.peer,
-                    name: cleanName,
-                    avatarIdx: freeAvatar,
-                    isHost: false
-                });
-                playSound('pop');
-                showToast('👋 ' + cleanName + ' si è unito alla stanza!');
-                updateMultiplayerLobbyUI();
-                broadcastLobbyState();
-            } else if (msg.type === 'DISCARD') {
-                const pIdx = state.players.findIndex(function (p) { return p.peerId === conn.peer; });
-                if (pIdx !== -1 && typeof msg.tileIdx === 'number') {
-                    discardTile(pIdx, msg.tileIdx);
-                }
-            } else if (msg.type === 'RECLAIM') {
-                const pIdx = state.players.findIndex(function (p) { return p.peerId === conn.peer; });
-                if (pIdx !== -1 && typeof msg.tileIdx === 'number') {
-                    reclaimDiscardedTile(pIdx, msg.tileIdx, false);
-                }
-            } else if (msg.type === 'CONTEST') {
-                if (typeof msg.targetPlayerIdx === 'number' && typeof msg.targetTileIdx === 'number') {
-                    reclaimDiscardedTile(msg.targetPlayerIdx, msg.targetTileIdx, true);
-                }
-            } else if (msg.type === 'SWAP') {
-                const p1Idx = state.players.findIndex(function (p) { return p.peerId === conn.peer; });
-                if (p1Idx !== -1 && typeof msg.myTileIdx === 'number' && typeof msg.targetPlayerIdx === 'number' && typeof msg.targetTileIdx === 'number') {
-                    executeSwap(p1Idx, msg.myTileIdx, msg.targetPlayerIdx, msg.targetTileIdx);
+                } else if (act.type === 'RECLAIM') {
+                    const pIdx = state.players.findIndex(function (p) { return p.peerId === act.fromPeerId; });
+                    if (pIdx !== -1 && typeof act.tileIdx === 'number') {
+                        reclaimDiscardedTile(pIdx, act.tileIdx, false);
+                    }
+                } else if (act.type === 'CONTEST') {
+                    if (typeof act.targetPlayerIdx === 'number' && typeof act.targetTileIdx === 'number') {
+                        reclaimDiscardedTile(act.targetPlayerIdx, act.targetTileIdx, true);
+                    }
+                } else if (act.type === 'SWAP') {
+                    const p1Idx = state.players.findIndex(function (p) { return p.peerId === act.fromPeerId; });
+                    if (p1Idx !== -1 && typeof act.myTileIdx === 'number' && typeof act.targetPlayerIdx === 'number' && typeof act.targetTileIdx === 'number') {
+                        executeSwap(p1Idx, act.myTileIdx, act.targetPlayerIdx, act.targetTileIdx);
+                    }
                 }
             }
         }
 
         function broadcastLobbyState() {
-            if (mp.role !== 'host') return;
-            const payload = {
-                type: 'LOBBY',
-                lobbyPlayers: mp.lobbyPlayers,
+            if (mp.role !== 'host' || !mp.roomCode) return;
+            fbRequest(mp.roomCode, 'PATCH', {
+                status: 'LOBBY',
+                updatedAt: Date.now(),
                 settings: {
                     selectedDeck: state.selectedDeck,
                     enableImprevisti: state.enableImprevisti,
                     loseThreshold: state.loseThreshold
                 }
-            };
-            mp.connections.forEach(function (c) {
-                if (c.open) c.send(payload);
-            });
+            }).catch(function () {});
         }
 
         function broadcastGameState(sound, toast) {
-            if (mp.role !== 'host') return;
-            const payload = {
-                type: 'STATE',
-                players: state.players,
-                roundNumber: state.roundNumber,
-                themeEpoch: state.themeEpoch,
-                answersCount: state.answersCount,
-                currentTheme: state.currentTheme,
-                loseThreshold: state.loseThreshold,
-                sound: sound || null,
-                toast: toast || null
-            };
-            mp.connections.forEach(function (c) {
-                if (c.open) c.send(payload);
-            });
+            if (mp.role !== 'host' || !mp.roomCode) return;
+            fbRequest(mp.roomCode, 'PATCH', {
+                status: 'PLAYING',
+                updatedAt: Date.now(),
+                game: {
+                    updateId: generateClientId(),
+                    players: state.players,
+                    roundNumber: state.roundNumber,
+                    themeEpoch: state.themeEpoch,
+                    answersCount: state.answersCount,
+                    currentTheme: state.currentTheme,
+                    loseThreshold: state.loseThreshold,
+                    sound: sound || null,
+                    toast: toast || null
+                }
+            }).catch(function () {});
         }
 
         function broadcastRoundEnd(winner, penalties, someoneLost) {
-            if (mp.role !== 'host') return;
-            const payload = {
-                type: 'ROUND_END',
-                players: state.players,
-                roundNumber: state.roundNumber,
-                loseThreshold: state.loseThreshold,
-                winner: winner,
-                penalties: penalties,
-                someoneLost: someoneLost
-            };
-            mp.connections.forEach(function (c) {
-                if (c.open) c.send(payload);
-            });
+            if (mp.role !== 'host' || !mp.roomCode) return;
+            fbRequest(mp.roomCode, 'PATCH', {
+                status: 'ROUND_END',
+                updatedAt: Date.now(),
+                roundEnd: {
+                    updateId: generateClientId(),
+                    players: state.players,
+                    roundNumber: state.roundNumber,
+                    loseThreshold: state.loseThreshold,
+                    winner: winner,
+                    penalties: penalties,
+                    someoneLost: someoneLost
+                }
+            }).catch(function () {});
         }
 
-        function onClientData(msg) {
-            if (!msg || !msg.type) return;
-            if (msg.type === 'PING') return;
-            if (msg.type === 'ERROR') {
-                setMpStatus('❌ ' + msg.message, true);
+        function onClientRoomSync(roomData) {
+            if (mp.role !== 'client') return;
+            if (!roomData) {
+                showToast("⚠️ L'Host ha chiuso la stanza.");
                 leaveMultiplayer(true);
-            } else if (msg.type === 'LOBBY') {
-                mp.lobbyPlayers = msg.lobbyPlayers;
-                state.selectedDeck = msg.settings.selectedDeck;
-                state.enableImprevisti = msg.settings.enableImprevisti;
-                state.loseThreshold = msg.settings.loseThreshold;
+                returnToSetup();
+                return;
+            }
+
+            if (roomData.settings) {
+                state.selectedDeck = roomData.settings.selectedDeck;
+                state.enableImprevisti = roomData.settings.enableImprevisti;
+                state.loseThreshold = roomData.settings.loseThreshold;
+            }
+
+            if (roomData.status === 'LOBBY') {
+                const lobbyObj = roomData.lobby || {};
+                mp.lobbyPlayers = Object.values(lobbyObj).sort(function (a, b) {
+                    return (a.joinedAt || 0) - (b.joinedAt || 0);
+                });
+                if (document.getElementById('screen-setup').classList.contains('hidden')) {
+                    showToast("🔄 L'Host è tornato nella lobby.");
+                    document.getElementById('btn-exit-game').classList.add('hidden');
+                    document.getElementById('header-subtitle').textContent = 'Party Game';
+                    showScreen('screen-setup');
+                }
                 updateMultiplayerLobbyUI();
-            } else if (msg.type === 'STATE') {
+            } else if (roomData.status === 'PLAYING' && roomData.game) {
+                const g = roomData.game;
+                if (g.updateId === mp.lastStateSig) return;
+                mp.lastStateSig = g.updateId;
+
                 const prevEpoch = state.themeEpoch;
-                state.players = msg.players;
-                state.roundNumber = msg.roundNumber;
-                state.themeEpoch = msg.themeEpoch || 1;
-                state.answersCount = msg.answersCount;
-                state.currentTheme = msg.currentTheme;
-                state.loseThreshold = msg.loseThreshold;
+                state.players = g.players || [];
+                state.roundNumber = g.roundNumber;
+                state.themeEpoch = g.themeEpoch || 1;
+                state.answersCount = g.answersCount;
+                state.currentTheme = g.currentTheme;
+                state.loseThreshold = g.loseThreshold;
 
                 const changed = prevEpoch !== state.themeEpoch;
                 if (changed) resetActionModes();
@@ -2029,19 +2035,20 @@ main.game-wide{max-width:980px;gap:11px}
                 document.getElementById('btn-exit-game').classList.remove('hidden');
                 document.getElementById('header-subtitle').textContent = 'Stanza ' + mp.roomCode + ' • Round ' + state.roundNumber;
 
-                if (msg.sound) playSound(msg.sound);
-                if (msg.toast) showToast(msg.toast);
+                if (g.sound) playSound(g.sound);
+                if (g.toast) showToast(g.toast);
 
                 renderTheme(changed);
                 renderGameBoards();
-            } else if (msg.type === 'ROUND_END') {
-                state.players = msg.players;
-                state.roundNumber = msg.roundNumber;
-                state.loseThreshold = msg.loseThreshold;
-                renderRoundSummary(msg.winner, msg.penalties, msg.someoneLost);
-            } else if (msg.type === 'BACK_LOBBY') {
-                showToast("🔄 L'Host è tornato nella lobby.");
-                returnToSetup();
+            } else if (roomData.status === 'ROUND_END' && roomData.roundEnd) {
+                const r = roomData.roundEnd;
+                if (r.updateId === mp.lastStateSig) return;
+                mp.lastStateSig = r.updateId;
+
+                state.players = r.players || [];
+                state.roundNumber = r.roundNumber;
+                state.loseThreshold = r.loseThreshold;
+                renderRoundSummary(r.winner, r.penalties, r.someoneLost);
             }
         }
 
@@ -2305,13 +2312,11 @@ main.game-wide{max-width:980px;gap:11px}
 
         function handleContestTileSelect(playerIdx, tileIdx) {
             if (state.mode === 'multi' && mp.role === 'client') {
-                if (mp.hostConn && mp.hostConn.open) {
-                    mp.hostConn.send({
-                        type: 'CONTEST',
-                        targetPlayerIdx: playerIdx,
-                        targetTileIdx: tileIdx
-                    });
-                }
+                sendClientAction({
+                    type: 'CONTEST',
+                    targetPlayerIdx: playerIdx,
+                    targetTileIdx: tileIdx
+                });
                 resetActionModes();
                 renderTheme(false);
                 renderGameBoards();
@@ -2326,9 +2331,7 @@ main.game-wide{max-width:980px;gap:11px}
             if (state.mode === 'multi' && mp.role === 'client') {
                 const me = state.players[playerIdx];
                 if (!me || me.peerId !== mp.myPeerId) return;
-                if (mp.hostConn && mp.hostConn.open) {
-                    mp.hostConn.send({ type: 'RECLAIM', tileIdx: tileIdx });
-                }
+                sendClientAction({ type: 'RECLAIM', tileIdx: tileIdx });
                 return;
             }
 
@@ -2442,14 +2445,12 @@ main.game-wide{max-width:980px;gap:11px}
             }
 
             if (isClient) {
-                if (mp.hostConn && mp.hostConn.open) {
-                    mp.hostConn.send({
-                        type: 'SWAP',
-                        myTileIdx: first.tileIdx,
-                        targetPlayerIdx: playerIdx,
-                        targetTileIdx: tileIdx
-                    });
-                }
+                sendClientAction({
+                    type: 'SWAP',
+                    myTileIdx: first.tileIdx,
+                    targetPlayerIdx: playerIdx,
+                    targetTileIdx: tileIdx
+                });
                 resetActionModes();
                 renderTheme(false);
                 renderGameBoards();
@@ -2502,9 +2503,7 @@ main.game-wide{max-width:980px;gap:11px}
                 const me = state.players[playerIdx];
                 if (!me || me.peerId !== mp.myPeerId) return;
                 if (!me.hand[tileIdx] || me.hand[tileIdx].discarded) return;
-                if (mp.hostConn && mp.hostConn.open) {
-                    mp.hostConn.send({ type: 'DISCARD', tileIdx: tileIdx });
-                }
+                sendClientAction({ type: 'DISCARD', tileIdx: tileIdx });
                 return;
             }
 
@@ -3023,9 +3022,6 @@ main.game-wide{max-width:980px;gap:11px}
 
             if (state.mode === 'multi') {
                 if (mp.role === 'host') {
-                    mp.connections.forEach(function (c) {
-                        if (c.open) c.send({ type: 'BACK_LOBBY' });
-                    });
                     updateMultiplayerLobbyUI();
                     broadcastLobbyState();
                 } else {
