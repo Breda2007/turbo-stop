@@ -92,7 +92,6 @@
         .game-card:active {
             transform: translateY(4px);
         }
-        /* Card Turbo Stop */
         .card-turbo {
             background: linear-gradient(155deg, #4b24ad 0%, #2f1473 100%);
             border: 4px solid #12092e;
@@ -128,7 +127,6 @@
             font-weight: 400;
             font-size: 19px;
         }
-        /* Card Crack List */
         .card-crack {
             background: linear-gradient(155deg, #1b1830 0%, #0e0d1c 100%);
             border: 2px solid rgba(255, 255, 255, 0.16);
@@ -203,11 +201,13 @@
         }
     </style>
     <script>
-        // Se si apre un link diretto o QR di Turbo Stop (?room=ABCD o ?tv=1), inoltra subito a turbostop.html
         (function () {
             try {
                 const params = new URLSearchParams(window.location.search);
-                if (params.has('room') || params.has('tv')) {
+                const game = (params.get('game') || '').toLowerCase();
+                if (game === 'cracklist' || game === 'cl') {
+                    window.location.replace('cracklist.html' + window.location.search);
+                } else if (params.has('room') || params.has('tv')) {
                     window.location.replace('turbostop.html' + window.location.search);
                 }
             } catch (e) {}
@@ -223,7 +223,6 @@
         </div>
 
         <div class="games-grid">
-            <!-- GIOCO 1: TURBO STOP -->
             <a href="turbostop.html" class="game-card card-turbo">
                 <div>
                     <div class="card-head">
@@ -242,7 +241,6 @@
                 <div class="cta">Gioca a Turbo Stop ➔</div>
             </a>
 
-            <!-- GIOCO 2: CRACK LIST -->
             <a href="cracklist.html" class="game-card card-crack">
                 <div>
                     <div class="card-head">
@@ -250,11 +248,11 @@
                         <h2>crack<span>list</span></h2>
                     </div>
                     <p class="card-desc">
-                        Gioco a turni sul tavolo: svuota la mano di 8 carte prima che scada il timer usando lettere, <strong>Jolly</strong>, <strong>Stop</strong>, <strong>Scambio</strong> e cambi categoria <strong>Crack List</strong>!
+                        Gioco a turni sul tavolo o su più telefoni: svuota la mano di 8 carte prima che scada il timer usando lettere, <strong>Jolly</strong>, <strong>Stop</strong>, <strong>Scambio</strong> e <strong>Crack List</strong>!
                     </p>
                     <div class="tags">
                         <span class="tag">🃏 Carte Azione</span>
-                        <span class="tag">📱 Passa il Telefono</span>
+                        <span class="tag">📺 Smart TV & Multiplayer</span>
                         <span class="tag">🎯 3 Livelli Difficoltà</span>
                     </div>
                 </div>
