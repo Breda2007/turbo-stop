@@ -172,7 +172,7 @@
  }
  .buzz-banner b { font-family: var(--display); font-size: 22px; font-weight: 800; display: block; }
  .buzz-banner span { font-size: 13px; font-weight: 700; opacity: .9; }
- .buzz-actions { display: flex; gap: 8px; }
+ .buzz-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
  /* Tavolo Carte Cumulative */
  .table-cards-grid {
@@ -420,6 +420,7 @@
  <div class="buzz-actions">
  <button type="button" class="btn-sm btn-mint" onclick="approveBuzz()">✓ Valida (Salvo)</button>
  <button type="button" class="btn-sm btn-red" onclick="rejectBuzz()">✕ Errore (Prende carte)</button>
+ <button type="button" class="btn-sm btn-gray" onclick="clearBuzzLock()" title="Libera prenotazione senza penalità">🔓 Sblocca</button>
  </div>
  </div>
 
@@ -455,6 +456,10 @@
  <button type="button" id="phoneBuzzerBtn" class="buzzer-btn" onclick="sendPhoneBuzz()">
  <span style="font-size:44px">✋</span>
  <span>MI PRENOTO!</span>
+ </button>
+
+ <button type="button" id="phoneResetBuzzBtn" class="btn-sm btn-gray hidden" onclick="cancelOwnPhoneBuzz()">
+ 🔓 Annulla prenotazione
  </button>
 
  <div id="phoneStatsRow" style="display:flex;gap:10px;margin-top:4px">
@@ -681,15 +686,16 @@ const state = {
  turnNum: 1,
  players: DEFAULT_PLAYERS.map((n, i) => ({ id: 'loc-' + i, name: n, colorIdx: i, penalties: 0, roundPenalties: 0, roundsWon: 0, safe: false, isRemote: false })),
  tableCards: [],
- buzzeerPlayerId: null, // chi si è prenotato dal telefono
+ buzzeerPlayerId: null,
+ localSendingBuzz: false,
  timerEndAt: 0,
  timerPaused: false,
  timeLeftMs: 25000,
  history: []
 };
 
-let eventSource = null, pollTimer = null, keepAliveTimer = null, timerLoopId = null;
-let lastBuzzId = '', lastSyncSig = '';
+let eventSource = null, pollTimer = null, keepAliveTimer = null, timerLoopId = null, buzzTimeoutGuard = null;
+const processedBuzzIds = new Set();
 
 async function fbReq(code, path, method, body) {
  const suffix = path ? '/' + path : '';
@@ -735,7 +741,7 @@ function listenRoom(code, cb) {
  pollTimer = setInterval(() => {
  if (!code) return;
  fbReq(code, '', 'GET').then(d => cb(d)).catch(() => {});
- }, 1800);
+ }, 1400);
 
  if (typeof window.EventSource !== 'undefined') {
  try {
@@ -768,7 +774,8 @@ async function initHostRoom() {
  game: 'momoparty',
  status: 'LOBBY',
  updatedAt: Date.now(),
- players: state.players
+ players: state.players,
+ buzzeerPlayerId: null
  });
  $('cloudSyncBadge').textContent = '● Stanza ' + code + ' Attiva';
  } catch (e) {
@@ -784,7 +791,8 @@ async function initHostRoom() {
 
  listenRoom(code, data => {
  if (state.role !== 'host' || !data) return;
- // 1. Nuovi giocatori entrati da smartphone in lobby
+
+ // 1. Nuovi giocatori entrati da smartphone
  if (data.remotePlayers) {
  const remotes = Object.values(data.remotePlayers);
  let added = false;
@@ -812,20 +820,39 @@ async function initHostRoom() {
  }
  }
 
- // 2. Prenotazione buzzer dal telefono
- if (data.buzz && data.buzz.id && data.buzz.id !== lastBuzzId) {
- lastBuzzId = data.buzz.id;
- fbReq(code, 'buzz', 'DELETE').catch(() => {});
- if (state.inGame && !state.buzzeerPlayerId) {
- const p = state.players.find(pl => pl.id === data.buzz.playerId);
+ // 2. Coda prenotazioni buzzer dal telefono (/buzz/{buzzId})
+ if (data.buzz && typeof data.buzz === 'object') {
+ const entries = Object.entries(data.buzz);
+ entries.forEach(([bKey, bVal]) => {
+ if (!bVal || processedBuzzIds.has(bKey)) return;
+ processedBuzzIds.add(bKey);
+ fbReq(code, 'buzz/' + bKey, 'DELETE').catch(() => {});
+
+ if (!state.inGame) return;
+
+ // Gestione richiesta annullamento volontario dal telefono
+ if (bVal.cancel && state.buzzeerPlayerId === bVal.playerId) {
+ state.buzzeerPlayerId = null;
+ state.timerPaused = false;
+ state.timerEndAt = Date.now() + state.timeLeftMs;
+ renderTvBoard();
+ syncHostStateToCloud();
+ return;
+ }
+
+ // Prenotazione valida se nessuno è ancora prenotato e il giocatore non è già salvo
+ if (!bVal.cancel && !state.buzzeerPlayerId) {
+ const p = state.players.find(pl => pl.id === bVal.playerId);
  if (p && !p.safe) {
  state.buzzeerPlayerId = p.id;
+ state.timeLeftMs = Math.max(0, state.timerEndAt - Date.now());
  state.timerPaused = true;
  playSfx('buzz');
  renderTvBoard();
  syncHostStateToCloud();
  }
  }
+ });
  }
  });
 }
@@ -835,14 +862,13 @@ function syncHostStateToCloud() {
  fbReq(state.roomCode, '', 'PATCH', {
  status: state.inGame ? 'PLAYING' : 'LOBBY',
  updatedAt: Date.now(),
- syncSig: genId('sig'),
  roundNum: state.roundNum,
  turnNum: state.turnNum,
  roundsToWin: state.roundsToWin,
  turnsPerRound: state.turnsPerRound,
  tableCards: state.tableCards,
  players: state.players,
- buzzeerPlayerId: state.buzzeerPlayerId,
+ buzzeerPlayerId: state.buzzeerPlayerId || null,
  timerEndAt: state.timerEndAt,
  timerPaused: state.timerPaused,
  timeLeftMs: state.timeLeftMs
@@ -940,6 +966,7 @@ async function joinAsPhone() {
  state.role = 'phone';
  state.roomCode = code;
  state.myPhoneId = myId;
+ state.localSendingBuzz = false;
  setPhoneStatus('✅ Connesso! In attesa che il Tabellone TV avvii la partita...');
 
  $('screenSetup').classList.add('hidden');
@@ -964,9 +991,6 @@ function setPhoneStatus(msg, isErr) {
 
 function onPhoneRoomSync(data) {
  if (!data) return;
- if (data.syncSig && data.syncSig === lastSyncSig) return;
- lastSyncSig = data.syncSig || '';
-
  state.inGame = data.status === 'PLAYING';
  state.roundNum = data.roundNum || 1;
  state.turnNum = data.turnNum || 1;
@@ -978,6 +1002,12 @@ function onPhoneRoomSync(data) {
  state.timerPaused = Boolean(data.timerPaused);
  state.timeLeftMs = data.timeLeftMs || 0;
 
+ // Appena arriva conferma dall'Host, togliamo lo stato temporaneo di invio
+ if (state.buzzeerPlayerId || !state.inGame) {
+ state.localSendingBuzz = false;
+ if (buzzTimeoutGuard) { clearTimeout(buzzTimeoutGuard); buzzTimeoutGuard = null; }
+ }
+
  renderPhoneController();
 }
 
@@ -985,12 +1015,41 @@ function sendPhoneBuzz() {
  if (state.role !== 'phone' || !state.roomCode || !state.inGame) return;
  const me = state.players.find(p => p.id === state.myPhoneId);
  if (me && me.safe) return;
- if (state.buzzeerPlayerId) return;
+ if (state.buzzeerPlayerId || state.localSendingBuzz) return;
 
+ state.localSendingBuzz = true;
  playSfx('buzz');
- fbReq(state.roomCode, 'buzz', 'PUT', {
- id: genId('bz'),
+ renderPhoneController();
+
+ const bId = genId('bz');
+ fbReq(state.roomCode, 'buzz/' + bId, 'PUT', {
  playerId: state.myPhoneId,
+ ts: Date.now()
+ }).catch(() => {
+ state.localSendingBuzz = false;
+ renderPhoneController();
+ });
+
+ // Protezione anti-blocco: se entro 4 secondi l'Host non risponde, riabilita il pulsante
+ if (buzzTimeoutGuard) clearTimeout(buzzTimeoutGuard);
+ buzzTimeoutGuard = setTimeout(() => {
+ if (state.localSendingBuzz && !state.buzzeerPlayerId) {
+ state.localSendingBuzz = false;
+ renderPhoneController();
+ showToast('⚠️ Nessuna risposta dal tabellone, riprova!');
+ }
+ }, 4000);
+}
+
+function cancelOwnPhoneBuzz() {
+ if (state.role !== 'phone' || !state.roomCode) return;
+ state.localSendingBuzz = false;
+ state.buzzeerPlayerId = null;
+ renderPhoneController();
+ const bId = genId('bz');
+ fbReq(state.roomCode, 'buzz/' + bId, 'PUT', {
+ playerId: state.myPhoneId,
+ cancel: true,
  ts: Date.now()
  }).catch(() => {});
 }
@@ -1006,8 +1065,11 @@ function renderPhoneController() {
 
  const me = state.players.find(p => p.id === state.myPhoneId);
  const btn = $('phoneBuzzerBtn');
+ const resetBtn = $('phoneResetBuzzBtn');
  const title = $('phoneStateTitle');
  const sub = $('phoneStateSub');
+
+ resetBtn.classList.add('hidden');
 
  if (me) {
  $('phoneMyPenalties').textContent = `Penalità round: ${me.roundPenalties || 0}`;
@@ -1019,7 +1081,7 @@ function renderPhoneController() {
  btn.className = 'buzzer-btn';
  btn.innerHTML = '<span>⏳</span><span>IN ATTESA</span>';
  title.textContent = 'Connesso al Tabellone TV!';
- sub.textContent = 'Attendi che l\'Host avvii la partita sullo schermo grande.';
+ sub.textContent = 'Premi "Inizia Partita MOMO" sul Tabellone TV per cominciare.';
  return;
  }
 
@@ -1035,6 +1097,13 @@ function renderPhoneController() {
  btn.innerHTML = '<span>🗣️</span><span>PARLA ORA!</span>';
  title.textContent = 'Ti sei prenotato!';
  sub.textContent = 'Dì la parola ad alta voce: l\'Host la convaliderà sulla TV.';
+ resetBtn.classList.remove('hidden');
+ } else if (state.localSendingBuzz) {
+ btn.disabled = true;
+ btn.className = 'buzzer-btn buzzed';
+ btn.innerHTML = '<span>📡</span><span>INVIO...</span>';
+ title.textContent = 'Prenotazione in corso...';
+ sub.textContent = 'Sincronizzazione con il Tabellone TV.';
  } else if (state.buzzeerPlayerId) {
  const other = state.players.find(p => p.id === state.buzzeerPlayerId);
  btn.disabled = true;
@@ -1053,7 +1122,6 @@ function renderPhoneController() {
 
 /* ==================== GAMEPLAY LOGIC (HOST / TABELLONE TV) ==================== */
 function drawCardForTurn(turnNum) {
- // Turno 1: Lettera Blu; Turno 2: Categoria; Turno 3: Lettera Rossa; poi mix bilanciato con Eventi
  if (turnNum === 1) {
  const l = BLUE_LETTERS[Math.floor(Math.random() * BLUE_LETTERS.length)];
  return { type: 'blue', tag: '🔵 Lettera Blu', value: l, hint: 'Deve essere presente nella parola' };
@@ -1107,7 +1175,13 @@ function startMatch() {
  ensureAudio();
  state.inGame = true;
  state.roundNum = 1;
+ state.buzzeerPlayerId = null;
+ processedBuzzIds.clear();
  state.players.forEach(p => { p.penalties = 0; p.roundPenalties = 0; p.roundsWon = 0; p.safe = false; });
+
+ if (state.roomCode) {
+ fbReq(state.roomCode, 'buzz', 'DELETE').catch(() => {});
+ }
 
  $('screenSetup').classList.add('hidden');
  $('screenTvGame').classList.remove('hidden');
@@ -1121,6 +1195,7 @@ function startRound(rNum) {
  state.turnNum = 1;
  state.tableCards = [];
  state.history = [];
+ state.buzzeerPlayerId = null;
  $('btnUndo').disabled = true;
  state.players.forEach(p => { p.roundPenalties = 0; p.safe = false; });
  startTurn(1);
@@ -1156,7 +1231,6 @@ function markPlayerSafe(playerIdx) {
 
  const unsafePlayers = state.players.filter(pl => !pl.safe);
  if (unsafePlayers.length <= 1) {
- // L'ultimo rimasto prende tutte le carte sul tavolo
  const loser = unsafePlayers[0];
  if (loser) {
  applyTablePenaltyToPlayer(loser, `${loser.name} è rimasto per ultimo!`);
@@ -1167,7 +1241,6 @@ function markPlayerSafe(playerIdx) {
  renderTvBoard();
  syncHostStateToCloud();
 
- // Regola 3: Il primo a salvarsi può regalare 1 sua penalità a un avversario
  if (wasFirstSafe && p.roundPenalties > 0) {
  openGiftPenaltyModal(p);
  }
@@ -1187,6 +1260,15 @@ function rejectBuzz() {
  saveUndoSnapshot();
  applyTablePenaltyToPlayer(loser, `${loser.name} ha sbagliato parola!`);
  }
+}
+
+function clearBuzzLock() {
+ state.buzzeerPlayerId = null;
+ state.timerPaused = false;
+ state.timerEndAt = Date.now() + state.timeLeftMs;
+ renderTvBoard();
+ syncHostStateToCloud();
+ showToast('🔓 Prenotazione sbloccata');
 }
 
 function forceNextTurnPenalty() {
@@ -1243,6 +1325,7 @@ function executeGiftPenalty(giverId, targetId) {
 
 function finishRound() {
  state.timerPaused = true;
+ state.buzzeerPlayerId = null;
  const sorted = [...state.players].sort((a, b) => a.roundPenalties - b.roundPenalties);
  const minPen = sorted[0].roundPenalties;
  const roundWinners = sorted.filter(p => p.roundPenalties === minPen);
@@ -1392,6 +1475,8 @@ function closeModal(id) { $(id).classList.add('hidden'); }
 
 function returnToSetup() {
  state.inGame = false;
+ state.buzzeerPlayerId = null;
+ state.localSendingBuzz = false;
  if (timerLoopId) clearInterval(timerLoopId);
  $('btnExit').classList.add('hidden');
  $('screenTvGame').classList.add('hidden');
