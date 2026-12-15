@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="color-scheme" content="only light">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Party Games Hub — Turbo Stop, Word Blitz & Buzzer Party</title>
+    <title>Party Games Hub — Turbo Stop, Word Blitz, Buzzer Party & FLARE!</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Lilita+One&family=Nunito:wght@700;800&display=swap" rel="stylesheet" />
@@ -76,7 +76,7 @@
             gap: 16px;
         }
         @media (min-width: 780px) {
-            .games-grid { grid-template-columns: repeat(3, 1fr); }
+            .games-grid { grid-template-columns: repeat(2, 1fr); }
         }
         .game-card {
             text-decoration: none;
@@ -213,6 +213,42 @@
             font-size: 16.5px;
         }
 
+        /* Card 4: FLARE! */
+        .card-flare {
+            background: linear-gradient(155deg, #3b1710 0%, #141933 100%);
+            border: 2px solid rgba(255, 190, 61, 0.35);
+            box-shadow: 0 16px 36px -10px rgba(255, 107, 53, 0.32);
+        }
+        .card-flare .card-icon {
+            width: 52px;
+            height: 52px;
+            border-radius: 16px;
+            background: linear-gradient(135deg, var(--sun), var(--pink));
+            color: var(--ink);
+            display: grid;
+            place-items: center;
+            font-size: 25px;
+            transform: rotate(3deg);
+            flex-shrink: 0;
+        }
+        .card-flare h2 {
+            font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+            font-weight: 800;
+            font-size: 30px;
+            letter-spacing: -0.03em;
+            line-height: 1;
+            color: #fff;
+        }
+        .card-flare h2 span { color: var(--sun); }
+        .card-flare .cta {
+            background: linear-gradient(135deg, var(--sun), #ff7a45);
+            color: var(--ink);
+            box-shadow: 0 8px 24px -6px rgba(255, 190, 61, 0.45);
+            font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+            font-weight: 800;
+            font-size: 16.5px;
+        }
+
         .card-head {
             display: flex;
             align-items: center;
@@ -265,6 +301,8 @@
                     window.location.replace('wordblitz.html' + window.location.search);
                 } else if (game === 'buzzerparty' || game === 'bp' || game === 'momoparty' || game === 'momo' || game === 'mp') {
                     window.location.replace('buzzerparty.html' + window.location.search);
+                } else if (game === 'flare' || game === 'fl') {
+                    window.location.replace('flare.html' + window.location.search);
                 } else if (params.has('room') || params.has('tv')) {
                     window.location.replace('turbostop.html' + window.location.search);
                 }
@@ -336,6 +374,24 @@
                     </div>
                 </div>
                 <div class="cta">Gioca a Buzzer Party ➔</div>
+            </a>
+            <!-- GIOCO 4: FLARE! -->
+            <a href="flare.html" class="game-card card-flare">
+                <div>
+                    <div class="card-head">
+                        <div class="card-icon">🔥</div>
+                        <h2>FLARE<span>!</span></h2>
+                    </div>
+                    <p class="card-desc">
+                        Mazzo 01–55, scommesse sulle prese, <strong>6 carte evento</strong> (<em>Gelo polare</em>, <em>Alta tensione</em>, <em>Tutto o niente</em>...) e bot o multiplayer live!
+                    </p>
+                    <div class="tags">
+                        <span class="tag">🔥 Scommesse & Fiamme</span>
+                        <span class="tag">🤖 Bot & Multiplayer</span>
+                        <span class="tag">📺 Smart TV & Phone</span>
+                    </div>
+                </div>
+                <div class="cta">Gioca a FLARE! ➔</div>
             </a>
         </div>
 
