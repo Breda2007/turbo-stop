@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="color-scheme" content="only light">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Party Games Hub — Turbo Stop, Crack List & MOMO Party</title>
+    <title>Party Games Hub — Turbo Stop, Word Blitz & Buzzer Party</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Lilita+One&family=Nunito:wght@700;800&display=swap" rel="stylesheet" />
@@ -133,7 +133,7 @@
             font-size: 18px;
         }
 
-        /* Card 2: Crack List */
+        /* Card 2: Word Blitz */
         .card-crack {
             background: linear-gradient(155deg, #1b1830 0%, #0e0d1c 100%);
             border: 2px solid rgba(255, 255, 255, 0.16);
@@ -173,18 +173,18 @@
             font-size: 16.5px;
         }
 
-        /* Card 3: MOMO Party */
+        /* Card 3: Buzzer Party */
         .card-momo {
-            background: linear-gradient(155deg, #0e2a47 0%, #101935 100%);
-            border: 2px solid rgba(34, 211, 238, 0.35);
-            box-shadow: 0 16px 36px -10px rgba(14, 165, 233, 0.32);
+            background: linear-gradient(155deg, #06372c 0%, #101935 100%);
+            border: 2px solid rgba(46, 230, 166, 0.35);
+            box-shadow: 0 16px 36px -10px rgba(16, 185, 129, 0.32);
         }
         .card-momo .card-icon {
             width: 52px;
             height: 52px;
             border-radius: 16px;
-            background: linear-gradient(135deg, var(--cyan), #3b82f6);
-            color: #061426;
+            background: linear-gradient(135deg, var(--mint), #059669);
+            color: #032016;
             display: grid;
             place-items: center;
             font-family: 'Bricolage Grotesque', system-ui, sans-serif;
@@ -202,12 +202,12 @@
             color: #fff;
         }
         .card-momo h2 span {
-            color: var(--cyan);
+            color: var(--mint);
         }
         .card-momo .cta {
-            background: var(--cyan);
-            color: #051b29;
-            box-shadow: 0 8px 24px -6px rgba(34, 211, 238, 0.45);
+            background: var(--mint);
+            color: #032016;
+            box-shadow: 0 8px 24px -6px rgba(46, 230, 166, 0.45);
             font-family: 'Bricolage Grotesque', system-ui, sans-serif;
             font-weight: 800;
             font-size: 16.5px;
@@ -248,16 +248,23 @@
             justify-content: center;
             gap: 8px;
         }
+        .disclaimer {
+            text-align: center;
+            font-size: 11.5px;
+            color: rgba(203, 188, 245, 0.65);
+            line-height: 1.45;
+            margin-top: 4px;
+        }
     </style>
     <script>
         (function () {
             try {
                 const params = new URLSearchParams(window.location.search);
                 const game = (params.get('game') || '').toLowerCase();
-                if (game === 'cracklist' || game === 'cl') {
-                    window.location.replace('cracklist.html' + window.location.search);
-                } else if (game === 'momoparty' || game === 'momo' || game === 'mp') {
-                    window.location.replace('momoparty.html' + window.location.search);
+                if (game === 'wordblitz' || game === 'wb' || game === 'cracklist' || game === 'cl') {
+                    window.location.replace('wordblitz.html' + window.location.search);
+                } else if (game === 'buzzerparty' || game === 'bp' || game === 'momoparty' || game === 'momo' || game === 'mp') {
+                    window.location.replace('buzzerparty.html' + window.location.search);
                 } else if (params.has('room') || params.has('tv')) {
                     window.location.replace('turbostop.html' + window.location.search);
                 }
@@ -293,15 +300,15 @@
                 <div class="cta">Gioca a Turbo Stop ➔</div>
             </a>
 
-            <!-- GIOCO 2: CRACK LIST -->
-            <a href="cracklist.html" class="game-card card-crack">
+            <!-- GIOCO 2: WORD BLITZ -->
+            <a href="wordblitz.html" class="game-card card-crack">
                 <div>
                     <div class="card-head">
                         <div class="card-icon">💥</div>
-                        <h2>crack<span>list</span></h2>
+                        <h2>word<span>blitz</span></h2>
                     </div>
                     <p class="card-desc">
-                        Gioco a turni sul tavolo o su più telefoni: svuota la mano di 8 carte prima che scada il timer usando lettere, <strong>Jolly</strong>, <strong>Stop</strong>, <strong>Scambio</strong> e <strong>Crack List</strong>!
+                        Gioco a turni sul tavolo o su più telefoni: svuota la mano di 8 carte prima che scada il timer usando lettere, <strong>Jolly</strong>, <strong>Stop</strong>, <strong>Scambio</strong> e <strong>Cambio Tema</strong>!
                     </p>
                     <div class="tags">
                         <span class="tag">🃏 Carte Azione</span>
@@ -309,28 +316,32 @@
                         <span class="tag">🎯 3 Livelli Difficoltà</span>
                     </div>
                 </div>
-                <div class="cta">Gioca a Crack List ➔</div>
+                <div class="cta">Gioca a Word Blitz ➔</div>
             </a>
 
-            <!-- GIOCO 3: MOMO PARTY -->
-            <a href="momoparty.html" class="game-card card-momo">
+            <!-- GIOCO 3: BUZZER PARTY -->
+            <a href="buzzerparty.html" class="game-card card-momo">
                 <div>
                     <div class="card-head">
-                        <div class="card-icon">MO</div>
-                        <h2>MOMO <span>PARTY</span></h2>
+                        <div class="card-icon">BP</div>
+                        <h2>BUZZER <span>PARTY</span></h2>
                     </div>
                     <p class="card-desc">
-                        Parole e riflessi: rispetta le carte sul tavolo (<strong>🔵 Lettera Blu</strong>, <strong>🔴 Vietata</strong>, <strong>🟡 Tema</strong>, <strong>🟣 Evento</strong>) e prenotati dal telefono per salvarti!
+                        Parole e riflessi: rispetta le carte sul tavolo (<strong>🟢 Obbligatoria</strong>, <strong>🚫 Vietata</strong>, <strong>🟡 Tema</strong>, <strong>🟣 Evento</strong>) e prenotati dal telefono per salvarti!
                     </p>
                     <div class="tags">
-                        <span class="tag">📺 Tabellone TV Host</span>
-                        <span class="tag">📱 Pulsantiera Buzzer</span>
+                        <span class="tag">📺 Tabellone TV</span>
+                        <span class="tag">📱 Controller & Voto</span>
                         <span class="tag">⌨️ Tasti Rapidi TV</span>
                     </div>
                 </div>
-                <div class="cta">Gioca a MOMO Party ➔</div>
+                <div class="cta">Gioca a Buzzer Party ➔</div>
             </a>
         </div>
+
+        <p class="disclaimer">
+            Progetto amatoriale non commerciale per uso privato e familiare. Nomi, grafiche e implementazione sono originali e non affiliati né approvati da alcun editore di giochi da tavolo.
+        </p>
     </div>
 </body>
 </html>
