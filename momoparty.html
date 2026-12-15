@@ -273,7 +273,7 @@
  .mini-card b { font-family: var(--display); font-size: 18px; line-height: 1.1; }
 
  .buzzer-zone {
- flex: 1; min-height: 230px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+ flex: 1; min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
  padding: 18px; border-radius: 28px; background: var(--surface); border: 1px solid var(--line); text-align: center;
  }
  .buzzer-btn {
@@ -302,6 +302,17 @@
  width: 100%; padding: 14px; border-radius: 14px; font-family: var(--display);
  font-size: 22px; font-weight: 800; text-align: center; text-transform: uppercase;
  background: #0b1730; color: #fff; border: 2px solid var(--blue); outline: none;
+ }
+ .vote-card-box {
+ width: 100%; display: flex; flex-direction: column; gap: 12px;
+ padding: 16px; border-radius: 22px; background: rgba(15, 23, 42, .85); border: 2px solid var(--amber);
+ }
+ .vote-word-big {
+ font-family: var(--display); font-size: 28px; font-weight: 800; letter-spacing: .04em;
+ text-transform: uppercase; color: var(--amber);
+ }
+ .vote-btns-grid {
+ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%;
  }
 
  /* Modali */
@@ -335,7 +346,7 @@
  <a href="index.html" class="hub-pill" title="Torna alla scelta giochi">🏠 Giochi</a>
  <div class="mo-badge">MO</div>
  <div>
- <div class="brand-title">MOMO <span>PARTY</span></div>
+ <div class="brand-title">MOMO <span>PARTY</span> <small style="font-size:11px;color:var(--mint);font-weight:800;vertical-align:middle">v3.2</small></div>
  <div class="brand-sub" id="headerSub">Tabellone · Host della partita</div>
  </div>
  </div>
@@ -351,7 +362,7 @@
  <section id="screenSetup" class="setup-wrap">
  <div class="hero">
  <h1>MOMO <span>PARTY</span></h1>
- <p>Giocate tutti su questo schermo TV/PC, oppure aprite la pagina sullo smartphone in modalità <b>📱 Smartphone</b> per prenotarvi e inviare la parola dal telefono.</p>
+ <p>Usate questo schermo come <b>📺 Tabellone TV</b> e collegate gli smartphone: ogni giocatore prenota, scrive la parola e gli altri <b>convalidano direttamente dal proprio telefono</b>!</p>
  </div>
 
  <div class="role-tabs">
@@ -390,8 +401,8 @@
  <div class="qr-bar">
  <div class="qr-box" id="hostQrSvg"></div>
  <div style="font-size:12.5px;color:var(--muted);line-height:1.4">
- <strong style="color:var(--text);display:block;margin-bottom:3px">📷 Prenotazione & Verifica da Telefono</strong>
- Chi inquadra il QR Code entra nel tabellone: quando si prenota può scrivere la parola e il tabellone controlla subito lettere blu/rosse, doppioni ed eventi!
+ <strong style="color:var(--text);display:block;margin-bottom:3px">📷 Gioco autonomo da Divano</strong>
+ Collegate tutti i telefoni con il QR Code: potete avviare la partita, prenotarvi, scrivere le parole e <b>convalidare i turni</b> direttamente dagli smartphone senza toccare la TV!
  </div>
  </div>
  </div>
@@ -465,7 +476,7 @@
 
  <!-- Barra azioni Host -->
  <div class="tv-footer-bar">
- <span class="kbd-hint">⌨️ Tasti TV: <b>1-6</b> = Salvo · <b>Spazio</b> = Timer/Turno · <b>U</b> = Annulla · <b>M</b> = Audio · <b>F</b> = Fullscreen</span>
+ <span class="kbd-hint">⌨️ Tasti TV: <b>1-6</b> = Salvo · <b>Spazio</b> = Timer · <b>U</b> = Annulla · <b>M</b> = Audio · <b>F</b> = Fullscreen</span>
  <div style="display:flex;gap:8px;flex-wrap:wrap">
  <button type="button" class="btn-sm btn-gray" id="btnUndo" onclick="undoLastAction()" disabled>↩ Annulla (U)</button>
  <button type="button" class="btn-sm btn-red" onclick="forceNextTurnPenalty()">⏭ Scaduto / Chiudi Turno</button>
@@ -486,6 +497,12 @@
  <div id="phoneStateTitle" style="font-family:var(--display);font-size:22px;font-weight:800">Pronto a rispondere!</div>
  <div id="phoneStateSub" style="font-size:13px;color:var(--muted)">Appena hai una parola valida, prenotati e scrivila!</div>
 
+ <!-- Pulsante Avvia Partita anche da Smartphone quando in Lobby -->
+ <button type="button" id="phoneStartMatchBtn" class="btn btn-mint hidden" onclick="sendPhoneControl('START_MATCH')">
+ 🚀 Avvia Partita sul Tabellone TV
+ </button>
+
+ <!-- Pulsante Grande Prenotazione -->
  <button type="button" id="phoneBuzzerBtn" class="buzzer-btn" onclick="sendPhoneBuzz()">
  <span style="font-size:42px">✋</span>
  <span>MI PRENOTO!</span>
@@ -500,6 +517,29 @@
  <div id="phoneLocalPreviewChecks" class="check-pills" style="justify-content:center"></div>
  </div>
 
+ <!-- Scheda di Voto / Convalida per gli altri giocatori quando qualcuno ha inviato la parola -->
+ <div id="phoneVoteBox" class="vote-card-box hidden">
+ <span class="lbl" style="color:var(--amber)" id="phoneVoteHeader">Convalida la parola proposta</span>
+ <div class="vote-word-big" id="phoneVoteWord">« PAROLA »</div>
+ <div id="phoneVoteChecks" class="check-pills" style="justify-content:center"></div>
+ <div class="vote-btns-grid">
+ <button type="button" class="btn btn-mint" style="padding:14px 10px;font-size:16px" onclick="sendPhoneControl('VOTE_APPROVE')">✓ Valida</button>
+ <button type="button" class="btn btn-red" style="padding:14px 10px;font-size:16px" onclick="sendPhoneControl('VOTE_REJECT')">✕ Errore</button>
+ </div>
+ </div>
+
+ <!-- Scheda Regalo Penalità su Smartphone se il giocatore è il Primo Salvo -->
+ <div id="phoneGiftBox" class="word-entry-box hidden">
+ <span class="lbl" style="color:var(--amber)">🎁 Primo Salvo! Regala 1 tua penalità a:</span>
+ <div id="phoneGiftTargets" style="display:flex;flex-direction:column;gap:8px"></div>
+ <button type="button" class="btn-sm btn-gray" onclick="sendPhoneControl('GIFT_SKIP')">Tieni le tue carte</button>
+ </div>
+
+ <!-- Pulsante Prossimo Round su Smartphone a fine round -->
+ <button type="button" id="phoneNextRoundBtn" class="btn btn-primary hidden" onclick="sendPhoneControl('NEXT_ROUND')">
+ Prossimo Round ➔
+ </button>
+
  <button type="button" id="phoneResetBuzzBtn" class="btn-sm btn-gray hidden" onclick="cancelOwnPhoneBuzz()">
  🔓 Annulla prenotazione
  </button>
@@ -512,13 +552,13 @@
  </section>
 </main>
 
-<!-- MODALE REGALARE PENALITÀ (PRIMO SALVO) -->
+<!-- MODALE REGALARE PENALITÀ (PRIMO SALVO - TABELLONE TV) -->
 <div id="modalGift" class="modal-backdrop hidden">
  <div class="modal-box">
  <h3 style="font-family:var(--display);font-size:24px;margin:0 0 6px;color:var(--amber)">🎁 Primo Salvo!</h3>
  <p id="giftModalDesc" style="font-size:14px;color:var(--muted);margin:0 0 14px">Puoi regalare 1 tua carta penalità a un avversario:</p>
  <div id="giftTargetsList" style="display:flex;flex-direction:column;gap:8px"></div>
- <button type="button" class="btn btn-gray" style="margin-top:12px;padding:11px;font-size:14px" onclick="closeModal('modalGift')">Tieni le tue carte</button>
+ <button type="button" class="btn btn-gray" style="margin-top:12px;padding:11px;font-size:14px" onclick="closeGiftModal()">Tieni le tue carte</button>
  </div>
 </div>
 
@@ -544,7 +584,7 @@
  <div class="rule-item"><span>🔴</span><div><strong>LETTERA ROSSA:</strong> NON deve comparire nella parola.</div></div>
  <div class="rule-item"><span>🟡</span><div><strong>CATEGORIA:</strong> La parola deve appartenere al tema indicato.</div></div>
  <div class="rule-item"><span>🟣</span><div><strong>EVENTO:</strong> Inversione colori (Blu ↔ Rossa), penalità doppia o parola lunga (min. 7 lettere).</div></div>
- <div class="rule-item"><span>✅</span><div><strong>Verifica Automatica:</strong> Prenotati dal telefono e scrivi la parola: il tabellone controlla subito lettere, lunghezza, doppie e doppioni, mentre l'Host conferma la categoria.</div></div>
+ <div class="rule-item"><span>📱</span><div><strong>Convalida dal Divano:</strong> Chi si prenota scrive la parola sul proprio telefono; gli altri giocatori vedono subito il controllo automatico e premono <b>✓ Valida</b> o <b>✕ Errore</b> dal proprio smartphone!</div></div>
  <button type="button" class="btn btn-primary" style="margin-top:14px;padding:12px" onclick="closeModal('modalRules')">Ho capito!</button>
  </div>
 </div>
@@ -679,7 +719,7 @@ const EVENTS = [
  { id: 'DOUBLE_LETTER', title: 'CON DOPPIA', hint: 'La parola deve contenere una consonante doppia (es. gatto)!' }
 ];
 
-/* ==================== AUDIO CALDO & FILTRATO (NO METALLICO) ==================== */
+/* ==================== AUDIO CALDO & FILTRATO (STILE MARIMBA / SOFT) ==================== */
 let soundEnabled = true, audioCtx = null;
 function ensureAudio() {
  if (!audioCtx) {
@@ -691,31 +731,32 @@ function ensureAudio() {
 function toggleSound() {
  soundEnabled = !soundEnabled;
  $('btnSound').textContent = soundEnabled ? '🔊' : '🔇';
- if (soundEnabled) { ensureAudio(); playTone(480, 0.16, 'sine', 0.16); }
+ if (soundEnabled) { ensureAudio(); playTone(392, 0.22, 'sine', 0.18); }
 }
-function playTone(freq, dur = 0.18, type = 'sine', vol = 0.16) {
+function playTone(freq, dur = 0.24, type = 'sine', vol = 0.18) {
  if (!soundEnabled) return;
  try {
  ensureAudio(); if (!audioCtx) return;
  const now = audioCtx.currentTime;
  const osc = audioCtx.createOscillator();
- const sub = audioCtx.createOscillator(); // sub-armonica calda
+ const sub = audioCtx.createOscillator();
  const filter = audioCtx.createBiquadFilter();
  const gain = audioCtx.createGain();
 
- osc.type = type;
+ osc.type = 'sine';
  osc.frequency.setValueAtTime(freq, now);
+ osc.frequency.exponentialRampToValueAtTime(freq * 0.995, now + dur);
 
- sub.type = 'sine';
+ sub.type = 'triangle';
  sub.frequency.setValueAtTime(freq * 0.5, now);
 
  filter.type = 'lowpass';
- filter.frequency.setValueAtTime(750, now);
- filter.Q.setValueAtTime(0.8, now);
+ filter.frequency.setValueAtTime(520, now);
+ filter.Q.setValueAtTime(0.6, now);
 
  gain.gain.setValueAtTime(0.001, now);
- gain.gain.linearRampToValueAtTime(vol, now + 0.022);
- gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+ gain.gain.linearRampToValueAtTime(vol, now + 0.03);
+ gain.gain.exponentialRampToValueAtTime(0.0008, now + dur + 0.06);
 
  osc.connect(filter);
  sub.connect(filter);
@@ -724,8 +765,8 @@ function playTone(freq, dur = 0.18, type = 'sine', vol = 0.16) {
 
  osc.start(now);
  sub.start(now);
- osc.stop(now + dur + 0.04);
- sub.stop(now + dur + 0.04);
+ osc.stop(now + dur + 0.08);
+ sub.stop(now + dur + 0.08);
  } catch (e) {}
 }
 function playSfx(kind) {
@@ -765,7 +806,6 @@ function evaluateWordAgainstTable(rawWord, cards, usedWordsList) {
  const checks = [];
  let validFormal = true;
 
- // 1. Controllo doppioni
  const isDuplicate = (usedWordsList || []).some(w => normalizeText(w) === clean);
  if (isDuplicate) {
  validFormal = false;
@@ -774,7 +814,6 @@ function evaluateWordAgainstTable(rawWord, cards, usedWordsList) {
  checks.push({ ok: true, text: '✓ Parola inedita' });
  }
 
- // 2. Controllo inversione colori (Evento INVERT)
  const hasInvert = cards.some(c => c.eventId === 'INVERT');
 
  cards.forEach(c => {
@@ -835,6 +874,8 @@ const state = {
  roomCode: '',
  myPhoneId: '',
  inGame: false,
+ roundOver: false,
+ matchOver: false,
  roundsToWin: 2,
  turnsPerRound: 6,
  turnSeconds: 25,
@@ -845,6 +886,7 @@ const state = {
  usedWords: [],
  buzzeerPlayerId: null,
  submittedWord: '',
+ pendingGiftGiverId: null,
  localSendingBuzz: false,
  timerEndAt: 0,
  timerPaused: false,
@@ -934,7 +976,8 @@ async function initHostRoom() {
  updatedAt: Date.now(),
  players: state.players,
  buzzeerPlayerId: null,
- submittedWord: ''
+ submittedWord: '',
+ pendingGiftGiverId: null
  });
  $('cloudSyncBadge').textContent = '● Stanza ' + code + ' Attiva';
  } catch (e) {
@@ -957,6 +1000,7 @@ async function initHostRoom() {
  let added = false;
  remotes.forEach(rp => {
  if (!state.players.some(p => p.id === rp.id) && state.players.length < 6) {
+ // Se ci sono ancora i nomi segnaposto iniziali mai toccati e nessun remoto prima, li sostituiamo gradualmente o li accodiamo
  state.players.push({
  id: rp.id,
  name: rp.name,
@@ -979,7 +1023,7 @@ async function initHostRoom() {
  }
  }
 
- // 2. Coda prenotazioni e invio parole dal telefono (/buzz/{buzzId})
+ // 2. Coda comandi, prenotazioni e voti dai telefoni (/buzz/{buzzId})
  if (data.buzz && typeof data.buzz === 'object') {
  const entries = Object.entries(data.buzz);
  entries.forEach(([bKey, bVal]) => {
@@ -987,7 +1031,40 @@ async function initHostRoom() {
  processedBuzzIds.add(bKey);
  fbReq(code, 'buzz/' + bKey, 'DELETE').catch(() => {});
 
+ // Comandi di controllo partita inviati dagli smartphone
+ if (bVal.cmd === 'START_MATCH' && !state.inGame) {
+ // Rimuovi eventuali giocatori locali di default se ci sono almeno 2 giocatori smartphone collegati
+ const remoteOnly = state.players.filter(p => p.isRemote);
+ if (remoteOnly.length >= 2) {
+ state.players = remoteOnly.map((p, idx) => Object.assign({}, p, { colorIdx: idx }));
+ renderSetupPlayers();
+ }
+ startMatch();
+ return;
+ }
+
  if (!state.inGame) return;
+
+ if (bVal.cmd === 'VOTE_APPROVE' && state.buzzeerPlayerId && bVal.playerId !== state.buzzeerPlayerId) {
+ approveBuzz();
+ return;
+ }
+ if (bVal.cmd === 'VOTE_REJECT' && state.buzzeerPlayerId && bVal.playerId !== state.buzzeerPlayerId) {
+ rejectBuzz();
+ return;
+ }
+ if (bVal.cmd === 'GIFT_TARGET' && state.pendingGiftGiverId === bVal.playerId && bVal.targetId) {
+ executeGiftPenalty(bVal.playerId, bVal.targetId);
+ return;
+ }
+ if (bVal.cmd === 'GIFT_SKIP' && state.pendingGiftGiverId === bVal.playerId) {
+ closeGiftModal();
+ return;
+ }
+ if (bVal.cmd === 'NEXT_ROUND' && state.roundOver) {
+ handleNextRoundFromModal();
+ return;
+ }
 
  // Annullamento prenotazione dal telefono
  if (bVal.cancel && state.buzzeerPlayerId === bVal.playerId) {
@@ -1000,7 +1077,7 @@ async function initHostRoom() {
  return;
  }
 
- // Invio della parola scritta dal giocatore già prenotato
+ // Invio della parola scritta dal giocatore prenotato
  if (bVal.word && state.buzzeerPlayerId === bVal.playerId) {
  state.submittedWord = String(bVal.word).trim().slice(0, 28);
  const check = evaluateWordAgainstTable(state.submittedWord, state.tableCards, state.usedWords);
@@ -1011,7 +1088,7 @@ async function initHostRoom() {
  }
 
  // Prenotazione iniziale
- if (!bVal.cancel && !bVal.word && !state.buzzeerPlayerId) {
+ if (!bVal.cancel && !bVal.word && !bVal.cmd && !state.buzzeerPlayerId && !state.pendingGiftGiverId && !state.roundOver) {
  const p = state.players.find(pl => pl.id === bVal.playerId);
  if (p && !p.safe) {
  state.buzzeerPlayerId = p.id;
@@ -1032,6 +1109,8 @@ function syncHostStateToCloud() {
  if (state.role !== 'host' || !state.roomCode) return;
  fbReq(state.roomCode, '', 'PATCH', {
  status: state.inGame ? 'PLAYING' : 'LOBBY',
+ roundOver: state.roundOver,
+ matchOver: state.matchOver,
  updatedAt: Date.now(),
  roundNum: state.roundNum,
  turnNum: state.turnNum,
@@ -1042,6 +1121,7 @@ function syncHostStateToCloud() {
  players: state.players,
  buzzeerPlayerId: state.buzzeerPlayerId || null,
  submittedWord: state.submittedWord || '',
+ pendingGiftGiverId: state.pendingGiftGiverId || null,
  timerEndAt: state.timerEndAt,
  timerPaused: state.timerPaused,
  timeLeftMs: state.timeLeftMs
@@ -1140,7 +1220,7 @@ async function joinAsPhone() {
  state.roomCode = code;
  state.myPhoneId = myId;
  state.localSendingBuzz = false;
- setPhoneStatus('✅ Connesso! In attesa che il Tabellone TV avvii la partita...');
+ setPhoneStatus('✅ Connesso!');
 
  $('screenSetup').classList.add('hidden');
  $('screenPhoneGame').classList.remove('hidden');
@@ -1162,10 +1242,20 @@ function setPhoneStatus(msg, isErr) {
  el.className = isErr ? 'status-pill err' : 'status-pill';
 }
 
+function sendPhoneControl(cmd, extraObj) {
+ if (state.role !== 'phone' || !state.roomCode) return;
+ playSfx('card');
+ const bId = genId('bz');
+ const payload = Object.assign({ playerId: state.myPhoneId, cmd, ts: Date.now() }, extraObj || {});
+ fbReq(state.roomCode, 'buzz/' + bId, 'PUT', payload).catch(() => {});
+}
+
 function onPhoneRoomSync(data) {
  if (!data) return;
  const prevBuzzer = state.buzzeerPlayerId;
  state.inGame = data.status === 'PLAYING';
+ state.roundOver = Boolean(data.roundOver);
+ state.matchOver = Boolean(data.matchOver);
  state.roundNum = data.roundNum || 1;
  state.turnNum = data.turnNum || 1;
  state.turnsPerRound = data.turnsPerRound || 6;
@@ -1174,6 +1264,7 @@ function onPhoneRoomSync(data) {
  state.players = data.players || [];
  state.buzzeerPlayerId = data.buzzeerPlayerId || null;
  state.submittedWord = data.submittedWord || '';
+ state.pendingGiftGiverId = data.pendingGiftGiverId || null;
  state.timerEndAt = data.timerEndAt || 0;
  state.timerPaused = Boolean(data.timerPaused);
  state.timeLeftMs = data.timeLeftMs || 0;
@@ -1194,8 +1285,10 @@ function sendPhoneBuzz() {
 
  state.localSendingBuzz = true;
  $('phoneWordInput').value = '';
+ $('phoneLocalPreviewChecks').innerHTML = '';
  playSfx('buzz');
- renderPhoneController(false);
+ renderPhoneController(true);
+ setTimeout(() => { try { $('phoneWordInput').focus(); } catch (e) {} }, 40);
 
  const bId = genId('bz');
  fbReq(state.roomCode, 'buzz/' + bId, 'PUT', {
@@ -1223,6 +1316,8 @@ function submitPhoneWord() {
  return;
  }
  state.submittedWord = raw;
+ state.buzzeerPlayerId = state.myPhoneId;
+ state.localSendingBuzz = false;
  renderPhoneController(false);
  const bId = genId('bz');
  fbReq(state.roomCode, 'buzz/' + bId, 'PUT', {
@@ -1257,12 +1352,20 @@ function renderPhoneController(justBuzzedMe) {
 
  const me = state.players.find(p => p.id === state.myPhoneId);
  const btn = $('phoneBuzzerBtn');
+ const startBtn = $('phoneStartMatchBtn');
  const wordBox = $('phoneWordEntryBox');
+ const voteBox = $('phoneVoteBox');
+ const giftBox = $('phoneGiftBox');
+ const nextRoundBtn = $('phoneNextRoundBtn');
  const resetBtn = $('phoneResetBuzzBtn');
  const title = $('phoneStateTitle');
  const sub = $('phoneStateSub');
 
+ startBtn.classList.add('hidden');
  wordBox.classList.add('hidden');
+ voteBox.classList.add('hidden');
+ giftBox.classList.add('hidden');
+ nextRoundBtn.classList.add('hidden');
  resetBtn.classList.add('hidden');
  btn.classList.remove('hidden');
 
@@ -1272,51 +1375,91 @@ function renderPhoneController(justBuzzedMe) {
  }
 
  if (!state.inGame) {
- btn.disabled = true;
- btn.className = 'buzzer-btn';
- btn.innerHTML = '<span>⏳</span><span>IN ATTESA</span>';
+ btn.classList.add('hidden');
+ startBtn.classList.remove('hidden');
  title.textContent = 'Connesso al Tabellone TV!';
- sub.textContent = 'Premi "Inizia Partita MOMO" sul Tabellone TV per cominciare.';
+ sub.textContent = 'Quando tutti gli smartphone sono entrati, avvia la partita direttamente da qui.';
  return;
  }
 
- if (me && me.safe) {
- btn.disabled = true;
- btn.className = 'buzzer-btn safe';
- btn.innerHTML = '<span>✓</span><span>SALVO!</span>';
- title.textContent = 'Sei salvo questo turno!';
- sub.textContent = 'Attendi che gli altri giocatori completino il turno.';
- } else if (state.buzzeerPlayerId === state.myPhoneId) {
+ if (state.roundOver) {
+ btn.classList.add('hidden');
+ nextRoundBtn.classList.remove('hidden');
+ nextRoundBtn.textContent = state.matchOver ? '🔄 Torna al Menu Iniziale' : `Prossimo Round (${state.roundNum + 1}) ➔`;
+ title.textContent = state.matchOver ? '🏆 Partita Terminata!' : `🎉 Fine Round ${state.roundNum}!`;
+ sub.textContent = 'Guarda la classifica sul Tabellone TV e prosegui quando siete pronti.';
+ return;
+ }
+
+ if (state.pendingGiftGiverId) {
+ btn.classList.add('hidden');
+ if (state.pendingGiftGiverId === state.myPhoneId) {
+ giftBox.classList.remove('hidden');
+ const targets = state.players.filter(p => p.id !== state.myPhoneId);
+ $('phoneGiftTargets').innerHTML = targets.map(t => `
+ <button type="button" class="btn btn-gray" style="justify-content:space-between;padding:11px 14px;font-size:15px" onclick="sendPhoneControl('GIFT_TARGET', { targetId: '${t.id}' })">
+ <span>${esc(t.name)}</span>
+ <span class="pen-badge">Attuali: ${t.roundPenalties}</span>
+ </button>`).join('');
+ title.textContent = '🎁 Sei il Primo Salvo!';
+ sub.textContent = 'Scegli a chi regalare 1 tua carta penalità.';
+ } else {
+ const giver = state.players.find(p => p.id === state.pendingGiftGiverId);
+ title.textContent = `🎁 ${giver ? giver.name : 'Il Primo Salvo'} sta scegliendo...`;
+ sub.textContent = 'Può regalare 1 sua carta penalità a un avversario.';
+ }
+ return;
+ }
+
+ if (state.buzzeerPlayerId === state.myPhoneId) {
  if (state.submittedWord) {
  btn.disabled = true;
  btn.className = 'buzzer-btn buzzed';
- btn.innerHTML = '<span>📺</span><span>IN VERIFICA</span>';
+ btn.innerHTML = '<span>🗳️</span><span>IN VOTO</span>';
  title.textContent = `Parola inviata: "${state.submittedWord.toUpperCase()}"`;
- sub.textContent = 'Guarda il Tabellone TV per la conferma dell\'Host!';
+ sub.textContent = 'Gli altri giocatori la stanno convalidando dai loro telefoni!';
  resetBtn.classList.remove('hidden');
  } else {
  btn.classList.add('hidden');
  wordBox.classList.remove('hidden');
  resetBtn.classList.remove('hidden');
  title.textContent = '🗣️ Ti sei prenotato!';
- sub.textContent = 'Scrivi la parola qui sotto e inviala al Tabellone TV.';
+ sub.textContent = 'Scrivi la parola qui sotto e inviala.';
  if (justBuzzedMe) {
  setTimeout(() => { try { $('phoneWordInput').focus(); } catch (e) {} }, 80);
  }
  }
  } else if (state.localSendingBuzz) {
- btn.disabled = true;
- btn.className = 'buzzer-btn buzzed';
- btn.innerHTML = '<span>📡</span><span>INVIO...</span>';
- title.textContent = 'Prenotazione in corso...';
- sub.textContent = 'Sincronizzazione con il Tabellone TV.';
+ btn.classList.add('hidden');
+ wordBox.classList.remove('hidden');
+ resetBtn.classList.remove('hidden');
+ title.textContent = '🗣️ Ti sei prenotato!';
+ sub.textContent = 'Scrivi subito la parola qui sotto e premi Invia.';
  } else if (state.buzzeerPlayerId) {
  const other = state.players.find(p => p.id === state.buzzeerPlayerId);
- btn.disabled = true;
- btn.className = 'buzzer-btn';
- btn.innerHTML = '<span>⏸</span><span>OCCUPATO</span>';
+ btn.classList.add('hidden');
+ voteBox.classList.remove('hidden');
+ $('phoneVoteHeader').textContent = `✋ ${other ? other.name : 'Un giocatore'} propone:`;
+ if (state.submittedWord) {
+ $('phoneVoteWord').textContent = `« ${state.submittedWord.toUpperCase()} »`;
+ const evalRes = evaluateWordAgainstTable(state.submittedWord, state.tableCards, state.usedWords);
+ $('phoneVoteChecks').innerHTML = evalRes.checks.map(c =>
+ `<span class="chk-pill ${c.neutral ? 'neutral' : (c.ok ? 'ok' : 'bad')}">${esc(c.text)}</span>`
+ ).join('');
+ title.textContent = 'Convalida la risposta!';
+ sub.textContent = 'Controlla se rispetta le carte e la categoria, poi vota.';
+ } else {
+ $('phoneVoteWord').textContent = '✍️ STA SCRIVENDO...';
+ $('phoneVoteChecks').innerHTML = '<span class="chk-pill neutral">Attendi che invii la parola (oppure convalida a voce)</span>';
  title.textContent = `${other ? other.name : 'Un giocatore'} si è prenotato!`;
- sub.textContent = state.submittedWord ? `Sta proponendo: "${state.submittedWord.toUpperCase()}"` : 'Sta scrivendo la parola...';
+ sub.textContent = 'Sta scrivendo la parola sul proprio smartphone...';
+ }
+ } else if (me && me.safe) {
+ btn.disabled = true;
+ btn.className = 'buzzer-btn safe';
+ btn.innerHTML = '<span>✓</span><span>SALVO!</span>';
+ title.textContent = 'Sei salvo questo turno!';
+ sub.textContent = 'Potrai comunque convalidare le parole degli altri giocatori.';
  } else {
  btn.disabled = false;
  btn.className = 'buzzer-btn';
@@ -1371,7 +1514,8 @@ function saveUndoSnapshot() {
  usedWords: state.usedWords,
  players: state.players,
  buzzeerPlayerId: state.buzzeerPlayerId,
- submittedWord: state.submittedWord
+ submittedWord: state.submittedWord,
+ pendingGiftGiverId: state.pendingGiftGiverId
  })));
  $('btnUndo').disabled = false;
 }
@@ -1384,6 +1528,7 @@ function undoLastAction() {
  state.players = prev.players;
  state.buzzeerPlayerId = prev.buzzeerPlayerId;
  state.submittedWord = prev.submittedWord || '';
+ state.pendingGiftGiverId = prev.pendingGiftGiverId || null;
  $('btnUndo').disabled = state.history.length === 0;
  playSfx('card');
  showToast('↩️ Ultima azione annullata');
@@ -1394,9 +1539,12 @@ function undoLastAction() {
 function startMatch() {
  ensureAudio();
  state.inGame = true;
+ state.roundOver = false;
+ state.matchOver = false;
  state.roundNum = 1;
  state.buzzeerPlayerId = null;
  state.submittedWord = '';
+ state.pendingGiftGiverId = null;
  processedBuzzIds.clear();
  state.players.forEach(p => { p.penalties = 0; p.roundPenalties = 0; p.roundsWon = 0; p.safe = false; });
 
@@ -1413,12 +1561,14 @@ function startMatch() {
 
 function startRound(rNum) {
  state.roundNum = rNum;
+ state.roundOver = false;
  state.turnNum = 1;
  state.tableCards = [];
  state.usedWords = [];
  state.history = [];
  state.buzzeerPlayerId = null;
  state.submittedWord = '';
+ state.pendingGiftGiverId = null;
  $('btnUndo').disabled = true;
  state.players.forEach(p => { p.roundPenalties = 0; p.safe = false; });
  startTurn(1);
@@ -1428,6 +1578,7 @@ function startTurn(tNum) {
  state.turnNum = tNum;
  state.buzzeerPlayerId = null;
  state.submittedWord = '';
+ state.pendingGiftGiverId = null;
  state.usedWords = [];
  state.players.forEach(p => { p.safe = false; });
  state.tableCards.push(drawCardForTurn(tNum));
@@ -1467,12 +1618,14 @@ function markPlayerSafe(playerIdx, acceptedWord) {
  return;
  }
 
- renderTvBoard();
- syncHostStateToCloud();
-
  if (wasFirstSafe && p.roundPenalties > 0) {
+ state.pendingGiftGiverId = p.id;
+ state.timerPaused = true;
  openGiftPenaltyModal(p);
  }
+
+ renderTvBoard();
+ syncHostStateToCloud();
 }
 
 function approveBuzz() {
@@ -1531,7 +1684,7 @@ function applyTablePenaltyToPlayer(loser, reasonMsg) {
 
 function openGiftPenaltyModal(giver) {
  const targets = state.players.filter(p => p.id !== giver.id);
- $('giftModalDesc').textContent = `${giver.name} si è salvato per primo! Scegli a chi regalare 1 carta penalità:`;
+ $('giftModalDesc').textContent = `${giver.name} si è salvato per primo! Scegli dal tuo telefono (o qui) a chi regalare 1 penalità:`;
  $('giftTargetsList').innerHTML = targets.map(t => `
  <button type="button" class="btn btn-gray" style="justify-content:space-between;padding:12px 14px;font-size:15px" onclick="executeGiftPenalty('${giver.id}', '${t.id}')">
  <span>${esc(t.name)}</span>
@@ -1540,8 +1693,20 @@ function openGiftPenaltyModal(giver) {
  openModal('modalGift');
 }
 
+function closeGiftModal() {
+ closeModal('modalGift');
+ state.pendingGiftGiverId = null;
+ state.timerPaused = false;
+ state.timerEndAt = Date.now() + state.timeLeftMs;
+ renderTvBoard();
+ syncHostStateToCloud();
+}
+
 function executeGiftPenalty(giverId, targetId) {
  closeModal('modalGift');
+ state.pendingGiftGiverId = null;
+ state.timerPaused = false;
+ state.timerEndAt = Date.now() + state.timeLeftMs;
  const giver = state.players.find(p => p.id === giverId);
  const target = state.players.find(p => p.id === targetId);
  if (giver && target && giver.roundPenalties > 0) {
@@ -1551,21 +1716,24 @@ function executeGiftPenalty(giverId, targetId) {
  target.penalties += 1;
  playSfx('safe');
  showToast(`🎁 ${giver.name} regala 1 penalità a ${target.name}!`);
+ }
  renderTvBoard();
  syncHostStateToCloud();
- }
 }
 
 function finishRound() {
  state.timerPaused = true;
+ state.roundOver = true;
  state.buzzeerPlayerId = null;
  state.submittedWord = '';
+ state.pendingGiftGiverId = null;
  const sorted = [...state.players].sort((a, b) => a.roundPenalties - b.roundPenalties);
  const minPen = sorted[0].roundPenalties;
  const roundWinners = sorted.filter(p => p.roundPenalties === minPen);
  roundWinners.forEach(w => { w.roundsWon += 1; });
 
  const matchWinner = state.players.find(p => p.roundsWon >= state.roundsToWin);
+ state.matchOver = Boolean(matchWinner);
  playSfx('win');
 
  $('endEmoji').textContent = matchWinner ? '👑' : '🎉';
@@ -1592,6 +1760,7 @@ function finishRound() {
 function handleNextRoundFromModal() {
  const isOver = $('btnNextRoundModal').dataset.gameover === '1';
  closeModal('modalRoundEnd');
+ state.roundOver = false;
  if (isOver) {
  returnToSetup();
  } else {
@@ -1689,7 +1858,7 @@ function startTimerLoop() {
  el.classList.toggle('warn', sec <= 10 && sec > 5);
  });
 
- if (rem <= 0 && state.role === 'host' && !state.timerPaused && !state.buzzeerPlayerId) {
+ if (rem <= 0 && state.role === 'host' && !state.timerPaused && !state.buzzeerPlayerId && !state.pendingGiftGiverId && !state.roundOver) {
  state.timerPaused = true;
  forceNextTurnPenalty();
  }
@@ -1728,8 +1897,11 @@ function closeModal(id) { $(id).classList.add('hidden'); }
 
 function returnToSetup() {
  state.inGame = false;
+ state.roundOver = false;
+ state.matchOver = false;
  state.buzzeerPlayerId = null;
  state.submittedWord = '';
+ state.pendingGiftGiverId = null;
  state.localSendingBuzz = false;
  if (timerLoopId) clearInterval(timerLoopId);
  $('btnExit').classList.add('hidden');
